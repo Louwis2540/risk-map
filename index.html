@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ฐานข้อมูลแผนที่ความเสี่ยงสิ่งแวดล้อม–อาชีวอนามัย เขต 7</title>
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+  <!-- Google Fonts: Sarabun -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;600;800&display=swap" rel="stylesheet">
+  <!-- App CSS -->
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+
+  <!-- Loading -->
+  <div id="loading"><div class="spinner"></div><div class="lt">กำลังโหลดข้อมูล...</div></div>
+  <div id="toast"></div>
+
+  <!-- Header -->
+  <header id="header">
+    <i class="fa-solid fa-map-location-dot logo"></i>
+    <div class="titles">
+      <span id="siteName">ฐานข้อมูลแผนที่ความเสี่ยงสิ่งแวดล้อม–อาชีวอนามัย เขต 7</span>
+      <span id="siteSub">เขตสุขภาพที่ 7</span>
+    </div>
+  </header>
+
+  <!-- Dashboard bubbles -->
+  <div id="dashboard">
+    <div class="bubble" style="border-color:#424242;color:#424242"><i class="fa-solid fa-chart-pie"></i> รวม <span class="v" id="countAll">0</span></div>
+    <div class="bubble" style="border-color:#1565c0;color:#1565c0"><i class="fa-solid fa-bolt"></i> ชีวมวล <span class="v" id="cnt-biomass">0</span></div>
+    <div class="bubble" style="border-color:#f57c00;color:#f57c00"><i class="fa-solid fa-industry"></i> น้ำตาล <span class="v" id="cnt-sugar">0</span></div>
+    <div class="bubble" style="border-color:#9c27b0;color:#9c27b0"><i class="fa-solid fa-vial"></i> ตะกั่ว <span class="v" id="cnt-lead">0</span></div>
+    <div class="bubble" style="border-color:#795548;color:#795548"><i class="fa-solid fa-lungs"></i> ซิลิโคสิส <span class="v" id="cnt-silicosis">0</span></div>
+    <div class="bubble" style="border-color:#d84315;color:#d84315"><i class="fa-solid fa-smog"></i> ซิลิโคสิส&ใยหิน <span class="v" id="cnt-sili_asbes">0</span></div>
+    <div class="bubble" style="border-color:#00897b;color:#00897b"><i class="fa-solid fa-recycle"></i> คัดแยกขยะ <span class="v" id="cnt-ewaste">0</span></div>
+  </div>
+
+  <!-- Control panel -->
+  <aside id="panel">
+    <!-- ค้นหา -->
+    <div class="section">
+      <div class="section-title"><i class="fa-solid fa-magnifying-glass"></i> ค้นหาสถานประกอบการ</div>
+      <div class="search-wrap">
+        <i class="fa-solid fa-search si"></i>
+        <input id="searchInput" type="text" placeholder="พิมพ์ชื่อ / จังหวัด / อำเภอ ...">
+      </div>
+      <div class="search-meta">พบ <b id="searchCount">0</b> รายการ — คลิกเพื่อดูบนแผนที่</div>
+      <div id="searchResults"></div>
+    </div>
+
+    <!-- ตัวกรองประเภท -->
+    <div class="section">
+      <div class="section-title"><i class="fa-solid fa-layer-group"></i> ประเภทความเสี่ยง</div>
+      <div id="catFilters"></div>
+    </div>
+
+    <!-- ตัวกรองจังหวัด -->
+    <div class="section">
+      <div class="section-title"><i class="fa-solid fa-map"></i> จังหวัด (เขต 7)</div>
+      <div id="provFilters"></div>
+    </div>
+
+    <!-- บริบทพื้นที่ -->
+    <div class="section">
+      <div class="section-title"><i class="fa-solid fa-street-view"></i> บริบทพื้นที่เมื่อเลือกจุด</div>
+      <label class="toggle-row"><input type="checkbox" id="chkPOI"> แสดง รพ./รร. จริงรอบพื้นที่</label>
+      <div class="hint">ดึงข้อมูลจริงจาก OpenStreetMap (รัศมี 3 กม.)</div>
+      <label class="toggle-row"><input type="checkbox" id="chkWind" checked> แสดงทิศทางลม (ท้ายลม)</label>
+      <div class="hint">ข้อมูลลม Real-time จาก Open-Meteo</div>
+      <button id="resetBtn"><i class="fa-solid fa-arrows-rotate"></i> ล้าง / กลับมุมมองรวม</button>
+    </div>
+
+    <!-- สรุปกลุ่มเปราะบาง -->
+    <div id="riskSummary">
+      <h4><i class="fa-solid fa-chart-pie"></i> กลุ่มเปราะบาง (ร้านคัดแยกขยะที่แสดง)</h4>
+      <div class="g"><span><i class="fa-solid fa-child" style="color:#e53935"></i> เด็ก (0-5 ปี)</span> <b id="sumKids">0</b></div>
+      <div class="g"><span><i class="fa-solid fa-person-pregnant" style="color:#fb8c00"></i> หญิงตั้งครรภ์</span> <b id="sumPregnant">0</b></div>
+      <div class="g"><span><i class="fa-solid fa-person-cane" style="color:#43a047"></i> ผู้สูงอายุ</span> <b id="sumElders">0</b></div>
+    </div>
+  </aside>
+
+  <button id="panelToggle"><i class="fa-solid fa-sliders"></i> ค้นหา / กรองข้อมูล</button>
+
+  <div id="map"></div>
+
+  <!-- Libraries -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <!-- App scripts (ลำดับสำคัญ) -->
+  <script src="assets/js/config.js"></script>
+  <script src="data/factories.js"></script>
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/map.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
