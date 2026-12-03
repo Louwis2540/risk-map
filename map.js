@@ -133,25 +133,40 @@ window.APP = window.APP || {};
     APP.layers.radius.clearLayers();
     APP.layers.wind.clearLayers();
     APP.layers.poi.clearLayers();
+    poiToken++;
   };
 
   /* -------- แสดงจุด รพ./รร. จริงจาก OSM รอบพิกัดที่เลือก -------- */
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let poiToken = 0;
   APP.showPOI = async function (lat, lon) {
+    const token = ++poiToken;
     APP.layers.poi.clearLayers();
     if (!CFG.overpass.enabled) return;
     APP.toast('กำลังค้นหา รพ./รร. จริงจาก OpenStreetMap ...', 'info');
-    try {
-      const pts = await APP.fetchPOI(lat, lon);
-      pts.forEach(p => {
+    let pts;
+    try { pts = await APP.fetchPOI(lat, lon); }
+    catch (e) {
+      if (token === poiToken) APP.toast('ดึงข้อมูล รพ./รร. ไม่สำเร็จ — ติ๊กช่อง "แสดง รพ./รร." ใหม่เพื่อลองอีกครั้ง', 'error');
+      return;
+    }
+    if (token !== poiToken) return; // ผู้ใช้เปลี่ยนจุด/ปิดการแสดงผลระหว่างรอ
+    const c = L.latLng(lat, lon);
+    let ns = 0, nh = 0;
+    pts.map(p => ({ p, d: c.distanceTo([p.lat, p.lon]) }))
+      .filter(x => x.d <= CFG.overpass.radius)
+      .sort((x, y) => x.d - y.d)
+      .forEach(({ p, d }) => {
         const isSchool = p.kind === 'school';
-        L.marker([p.lat, p.lon], { icon: L.divIcon({ className: '',
+        isSchool ? ns++ : nh++;
+        L.marker([p.lat, p.lon], { zIndexOffset: 500, icon: L.divIcon({ className: '',
           html: `<div class="risk-marker ${isSchool ? 'risk-school' : 'risk-hospital'}"><i class="fa-solid ${isSchool ? 'fa-school' : 'fa-hospital'}"></i></div>`,
           iconSize: [26, 26], iconAnchor: [13, 13] }) })
-          .bindPopup(`<b>${p.name}</b><br>${isSchool ? 'โรงเรียน' : 'สถานพยาบาล'} · ระยะ ${(L.latLng(lat, lon).distanceTo([p.lat, p.lon]) / 1000).toFixed(2)} กม.<br><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank">ดูใน Google Maps</a>`)
+          .bindPopup(`<b>${esc(p.name)}</b><br>${isSchool ? 'โรงเรียน' : 'สถานพยาบาล'} · ระยะ ${(d / 1000).toFixed(2)} กม.<br><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank" rel="noopener">ดูใน Google Maps</a>`)
           .addTo(APP.layers.poi);
       });
-      APP.toast(pts.length ? `พบจุดเสี่ยงจริง ${pts.length} แห่งในรัศมี ${CFG.overpass.radius / 1000} กม.` : 'ไม่พบ รพ./รร. ในรัศมีนี้', pts.length ? 'ok' : 'info');
-    } catch (e) { APP.toast('ดึงข้อมูล รพ./รร. ไม่สำเร็จ (ลองใหม่อีกครั้ง)', 'error'); }
+    APP.toast((ns + nh) ? `พบในรัศมี ${CFG.overpass.radius / 1000} กม.: โรงเรียน ${ns} แห่ง · สถานพยาบาล ${nh} แห่ง` : 'ไม่พบ รพ./รร. ในรัศมีนี้ (ตามข้อมูล OpenStreetMap)', (ns + nh) ? 'ok' : 'info');
   };
+  APP.cancelPOI = function () { poiToken++; APP.layers.poi.clearLayers(); };
 
 })(window.APP);
