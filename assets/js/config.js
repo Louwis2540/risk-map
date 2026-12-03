@@ -42,10 +42,13 @@ window.CONFIG = {
     endpoints: [
       'https://overpass-api.de/api/interpreter',
       'https://overpass.kumi.systems/api/interpreter',
-      'https://overpass.private.coffee/api/interpreter'
+      'https://overpass.private.coffee/api/interpreter',
+      'https://lz4.overpass-api.de/api/interpreter',
+      'https://overpass.openstreetmap.fr/api/interpreter'
     ],
-    radius: 5000, // เมตร รอบสถานประกอบการที่เลือก (เท่ากับวงรัศมีนอกสุด)
-    timeoutMs: 25000 // รอแต่ละเซิร์ฟเวอร์ไม่เกินเท่านี้ แล้วลองตัวถัดไป
+    radius: 5000,     // เมตร รอบสถานประกอบการที่เลือก (เท่ากับวงรัศมีนอกสุด)
+    timeoutMs: 20000, // รอแต่ละเซิร์ฟเวอร์ไม่เกินเท่านี้
+    staggerMs: 1200   // ยิงเซิร์ฟเวอร์ถัดไปทุกกี่ มิลลิวินาที (ตัวไหนตอบก่อนใช้ตัวนั้น)
   },
 
   // ทิศทางลมแบบ real-time (Open-Meteo)

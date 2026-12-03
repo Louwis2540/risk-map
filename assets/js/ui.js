@@ -18,7 +18,7 @@ window.APP = window.APP || {};
     el.innerHTML = `<i class="fa-solid ${type === 'error' ? 'fa-circle-exclamation' : type === 'ok' ? 'fa-circle-check' : 'fa-circle-info'}"></i> <span>${msg}</span>`;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 4200);
+    toastTimer = setTimeout(() => el.classList.remove("show"), type === "error" ? 9000 : 4200);
   };
 
   /* ---------- สร้างตัวกรอง (ประเภท + จังหวัด) และ legend ---------- */

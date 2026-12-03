@@ -147,7 +147,7 @@ window.APP = window.APP || {};
     let pts;
     try { pts = await APP.fetchPOI(lat, lon); }
     catch (e) {
-      if (token === poiToken) APP.toast('ดึงข้อมูล รพ./รร. ไม่สำเร็จ — ติ๊กช่อง "แสดง รพ./รร." ใหม่เพื่อลองอีกครั้ง', 'error');
+      if (token === poiToken) APP.toast('ดึงข้อมูล รพ./รร. ไม่สำเร็จ — กดหมุดเดิมอีกครั้งเพื่อลองใหม่<br><small>สาเหตุ: ' + esc(e.message) + '</small>', 'error');
       return;
     }
     if (token !== poiToken) return; // ผู้ใช้เปลี่ยนจุด/ปิดการแสดงผลระหว่างรอ
