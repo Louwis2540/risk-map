@@ -157,26 +157,48 @@ window.APP = window.APP || {};
 
   async function queryPOI(lat, lon, radius) {
     // nwr = node/way/relation ; รวมโรงเรียน อนุบาล รพ. รพ.สต. คลินิก (OSM ไทยมักติดแท็ก healthcare=*)
-    const q = `[out:json][timeout:25];(` +
+    const q = `[out:json][timeout:20];(` +
       `nwr["amenity"~"^(school|kindergarten|hospital|clinic)$"](around:${radius},${lat},${lon});` +
       `nwr["healthcare"~"^(hospital|clinic|centre)$"](around:${radius},${lat},${lon});` +
       `);out center tags;`;
-    let lastErr = new Error('no endpoint');
-    for (const ep of CFG.overpass.endpoints) {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), CFG.overpass.timeoutMs || 25000);
+    const body = 'data=' + encodeURIComponent(q);
+    const eps = CFG.overpass.endpoints, gap = CFG.overpass.staggerMs || 1200, tmo = CFG.overpass.timeoutMs || 20000;
+    const ctrls = [], reasons = [];
+
+    // ยิงเซิร์ฟเวอร์ทีละตัวเหลื่อมกัน (ตัวแรกทันที ตัวถัดไปทุก gap มิลลิวินาที) ตัวไหนตอบก่อนใช้ตัวนั้น
+    // เหมาะกับเครือข่ายมือถือที่บางเซิร์ฟเวอร์ค้างหรือจำกัดจำนวนการเรียก
+    const tasks = eps.map((ep, i) => (async () => {
+      const host = ep.replace(/^https?:\/\//, '').split('/')[0];
       try {
-        const res = await fetch(ep, { method: 'POST', signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: 'data=' + encodeURIComponent(q) });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const json = await res.json();
-        if (!Array.isArray(json.elements)) throw new Error('bad response');
-        return toPOI(json.elements);
-      } catch (e) { lastErr = e; /* ลอง endpoint ถัดไป */ }
-      finally { clearTimeout(timer); }
+        if (i) await new Promise(r => setTimeout(r, i * gap));
+        if (ctrls.some(c => c.done)) throw new Error('skipped');
+        const ctrl = { ac: new AbortController(), done: false }; ctrls.push(ctrl);
+        const timer = setTimeout(() => ctrl.ac.abort(), tmo);
+        try {
+          const res = await fetch(ep, { method: 'POST', signal: ctrl.ac.signal,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const json = await res.json();
+          if (!Array.isArray(json.elements)) throw new Error('ข้อมูลไม่ถูกต้อง');
+          ctrl.done = true;
+          return toPOI(json.elements);
+        } finally { clearTimeout(timer); }
+      } catch (e) {
+        if (e.message !== 'skipped') reasons.push(host + ': ' + (e.name === 'AbortError' ? 'หมดเวลา' : e.message));
+        throw e;
+      }
+    })());
+
+    try {
+      const out = await Promise.any(tasks);
+      ctrls.forEach(c => { if (!c.done) c.ac.abort(); }); // ยกเลิกที่เหลือ
+      return out;
+    } catch (e) {
+      const err = new Error(reasons.join(' | ') || 'ไม่มีเซิร์ฟเวอร์ตอบกลับ');
+      err.reasons = reasons;
+      console.error('Overpass ล้มเหลวทุกเซิร์ฟเวอร์:', reasons);
+      throw err;
     }
-    throw lastErr;
   }
 
   function toPOI(elements) {
