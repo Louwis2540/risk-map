@@ -143,32 +143,59 @@ window.APP = window.APP || {};
   };
 
   /* ดึง รพ./รร. จริงจาก OpenStreetMap รอบพิกัดที่กำหนด */
-  APP.fetchPOI = async function (lat, lon, radius) {
+  const poiCache = new Map();
+  APP.fetchPOI = function (lat, lon, radius) {
     radius = radius || CFG.overpass.radius;
-    const q = `[out:json][timeout:25];(` +
-      `node["amenity"~"^(hospital|clinic)$"](around:${radius},${lat},${lon});` +
-      `way["amenity"~"^(hospital|clinic)$"](around:${radius},${lat},${lon});` +
-      `node["amenity"="school"](around:${radius},${lat},${lon});` +
-      `way["amenity"="school"](around:${radius},${lat},${lon});` +
-      `);out center tags;`;
-    for (const ep of CFG.overpass.endpoints) {
-      try {
-        const res = await fetch(ep, { method: 'POST', body: 'data=' + encodeURIComponent(q) });
-        if (!res.ok) continue;
-        const json = await res.json();
-        return (json.elements || []).map(el => {
-          const c = el.type === 'node' ? { lat: el.lat, lon: el.lon } : (el.center || {});
-          if (c.lat == null) return null;
-          const am = (el.tags && el.tags.amenity) || '';
-          return {
-            lat: c.lat, lon: c.lon,
-            kind: am === 'school' ? 'school' : 'hospital',
-            name: (el.tags && (el.tags['name:th'] || el.tags.name)) || (am === 'school' ? 'โรงเรียน (ไม่ระบุชื่อ)' : 'สถานพยาบาล (ไม่ระบุชื่อ)')
-          };
-        }).filter(Boolean);
-      } catch (e) { /* ลอง endpoint ถัดไป */ }
+    const key = lat + ',' + lon + ',' + radius;
+    if (!poiCache.has(key)) {
+      const pr = queryPOI(lat, lon, radius);
+      pr.catch(() => poiCache.delete(key)); // ล้มเหลว -> ให้ลองใหม่ได้
+      poiCache.set(key, pr);
     }
-    throw new Error('ดึงข้อมูล OpenStreetMap ไม่สำเร็จ');
+    return poiCache.get(key);
   };
+
+  async function queryPOI(lat, lon, radius) {
+    // nwr = node/way/relation ; รวมโรงเรียน อนุบาล รพ. รพ.สต. คลินิก (OSM ไทยมักติดแท็ก healthcare=*)
+    const q = `[out:json][timeout:25];(` +
+      `nwr["amenity"~"^(school|kindergarten|hospital|clinic)$"](around:${radius},${lat},${lon});` +
+      `nwr["healthcare"~"^(hospital|clinic|centre)$"](around:${radius},${lat},${lon});` +
+      `);out center tags;`;
+    let lastErr = new Error('no endpoint');
+    for (const ep of CFG.overpass.endpoints) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), CFG.overpass.timeoutMs || 25000);
+      try {
+        const res = await fetch(ep, { method: 'POST', signal: ctrl.signal,
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'data=' + encodeURIComponent(q) });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const json = await res.json();
+        if (!Array.isArray(json.elements)) throw new Error('bad response');
+        return toPOI(json.elements);
+      } catch (e) { lastErr = e; /* ลอง endpoint ถัดไป */ }
+      finally { clearTimeout(timer); }
+    }
+    throw lastErr;
+  }
+
+  function toPOI(elements) {
+    const out = [];
+    elements.forEach(el => {
+      const t = el.tags || {};
+      const a = t.amenity, h = t.healthcare;
+      const kind = (a === 'school' || a === 'kindergarten') ? 'school'
+        : (a === 'hospital' || a === 'clinic' || h === 'hospital' || h === 'clinic' || h === 'centre') ? 'hospital' : null;
+      const lat = el.lat !== undefined ? el.lat : (el.center && el.center.lat);
+      const lon = el.lon !== undefined ? el.lon : (el.center && el.center.lon);
+      if (!kind || lat == null || lon == null) return;
+      const name = t['name:th'] || t.name || t['name:en'] ||
+        (kind === 'school' ? 'โรงเรียน (ไม่ระบุชื่อ)' : 'สถานพยาบาล (ไม่ระบุชื่อ)');
+      // OSM มักมีทั้งจุดและอาคารของที่เดียวกัน -> ตัดซ้ำ (ชนิด+ชื่อเดียวกัน ห่าง < 150 ม.)
+      const dup = out.some(p => p.kind === kind && p.name === name && L.latLng(p.lat, p.lon).distanceTo([lat, lon]) < 150);
+      if (!dup) out.push({ lat, lon, kind, name });
+    });
+    return out;
+  }
 
 })(window.APP);

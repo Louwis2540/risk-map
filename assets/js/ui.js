@@ -53,8 +53,11 @@ window.APP = window.APP || {};
 
     document.getElementById('searchInput').addEventListener('input', updateSearchList);
     document.getElementById('chkPOI').addEventListener('change', () => {
-      const p = current(); if (!p) return;
-      document.getElementById('chkPOI').checked ? APP.showPOI(p.lat, p.lon) : APP.layers.poi.clearLayers();
+      const on = document.getElementById('chkPOI').checked;
+      if (!on) { APP.cancelPOI(); return; }
+      const p = current();
+      if (!p) { APP.toast('เลือกหมุดสถานประกอบการบนแผนที่ก่อน แล้วจะแสดง รพ./รร. รอบพื้นที่', 'info'); return; }
+      APP.showPOI(p.lat, p.lon);
     });
     document.getElementById('chkWind').addEventListener('change', () => {
       const p = current();
