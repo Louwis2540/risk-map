@@ -116,21 +116,55 @@ window.APP = window.APP || {};
   };
 
   /* -------- วงแหวนรัศมีเฝ้าระวังรอบสถานประกอบการ -------- */
+  let ringLabels = []; // { marker, lat, lon } เรียงจากวงในไปวงนอก
+
+  function fmtDist(r) { return r >= 1000 ? (r / 1000) + ' กม.' : r + ' ม.'; }
+
+  // ป้ายบอกระยะ วางที่ขอบวง (ทิศเหนือของวง)
+  function addRadiusLabel(lat, lon, r, color) {
+    const [la, lo] = destination(lat, lon, r, 0);
+    const m = L.marker([la, lo], { interactive: false, keyboard: false, zIndexOffset: -500,
+      icon: L.divIcon({ className: 'ring-label-wrap', iconSize: [0, 0],
+        html: `<span class="ring-label" style="border-color:${color}">${fmtDist(r)}</span>` }) })
+      .addTo(APP.layers.radius);
+    return { marker: m, lat: la, lon: lo };
+  }
+
+  // ซ่อนป้ายที่ชิดกันเกินไปตอนซูมออก (วงใกล้กันเกินอ่านไม่ออก)
+  function updateRingLabels() {
+    if (!APP.map || !ringLabels.length) return;
+    let lastY = null;
+    ringLabels.forEach(l => {
+      const y = APP.map.latLngToContainerPoint([l.lat, l.lon]).y;
+      const el = l.marker.getElement();
+      const show = lastY === null || Math.abs(lastY - y) >= 20;
+      if (el) el.style.display = show ? '' : 'none';
+      if (show) lastY = y;
+    });
+  }
+
   APP.drawRings = function (lat, lon, radii) {
-    const center = L.latLng(lat, lon);
-    (radii || CFG.rings).slice().reverse().forEach(ring => {
+    const center = L.latLng(lat, lon), list = radii || CFG.rings;
+    ringLabels = [];
+    list.slice().reverse().forEach(ring => {
       L.circle(center, { radius: ring.r, color: ring.c, weight: 1.5, fillColor: ring.c,
         fillOpacity: 0.1, dashArray: '5, 5', pane: 'radiusPane' }).addTo(APP.layers.radius);
     });
+    list.forEach(ring => ringLabels.push(addRadiusLabel(lat, lon, ring.r, ring.c)));
+    APP.map.off('zoomend', updateRingLabels).on('zoomend', updateRingLabels);
+    updateRingLabels();
   };
   APP.drawEwasteRadius = function (lat, lon, color) {
+    ringLabels = [];
     L.circle([lat, lon], { radius: CFG.ewasteRadius, color: color, fillColor: color,
       fillOpacity: 0.3, weight: 3, dashArray: '5,5', pane: 'radiusPane' })
       .bindTooltip(`รัศมีเฝ้าระวัง ${CFG.ewasteRadius} เมตร`, { sticky: true }).addTo(APP.layers.radius);
+    addRadiusLabel(lat, lon, CFG.ewasteRadius, color);
   };
 
   APP.clearContext = function () {
     APP.layers.radius.clearLayers();
+    ringLabels = [];
     APP.layers.wind.clearLayers();
     APP.layers.poi.clearLayers();
     poiToken++;
