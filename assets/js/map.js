@@ -199,7 +199,7 @@ window.APP = window.APP || {};
           .bindPopup(`<b>${esc(p.name)}</b><br>${isSchool ? 'โรงเรียน' : 'สถานพยาบาล'} · ระยะ ${(d / 1000).toFixed(2)} กม.<br><a href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank" rel="noopener">ดูใน Google Maps</a>`)
           .addTo(APP.layers.poi);
       });
-    APP.toast((ns + nh) ? `พบในรัศมี ${CFG.overpass.radius / 1000} กม.: โรงเรียน ${ns} แห่ง · สถานพยาบาล ${nh} แห่ง` : 'ไม่พบ รพ./รร. ในรัศมีนี้ (ตามข้อมูล OpenStreetMap)', (ns + nh) ? 'ok' : 'info');
+    APP.toast((ns + nh) ? `พบในรัศมี ${fmtDist(CFG.overpass.radius)}: โรงเรียน ${ns} แห่ง · สถานพยาบาล ${nh} แห่ง` : 'ไม่พบ รพ./รร. ในรัศมีนี้ (ตามข้อมูล OpenStreetMap)', (ns + nh) ? 'ok' : 'info');
   };
   APP.cancelPOI = function () { poiToken++; APP.layers.poi.clearLayers(); };
 
